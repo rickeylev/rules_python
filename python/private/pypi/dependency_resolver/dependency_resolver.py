@@ -23,12 +23,13 @@ import shutil
 import sys
 from pathlib import Path
 
-import bazel_runfiles
 import click
 import piptools.writer as piptools_writer
 from pip._internal.exceptions import DistributionNotFound
 from pip._vendor.resolvelib.resolvers import ResolutionImpossible
 from piptools.scripts.compile import cli
+
+from python.runfiles import runfiles
 
 # Replace the os.replace function with shutil.copy to work around os.replace not being able to
 # replace or move files across filesystems.
@@ -103,13 +104,13 @@ def _absolute_path_prefix(
     return prefix.replace("\\", "/")
 
 
-def _locate(rf, file):
+def _locate(bazel_runfiles, file):
     """Look up the file via Rlocation"""
 
     if not file:
         return file
 
-    return rf.Rlocation(file)
+    return bazel_runfiles.Rlocation(file)
 
 
 @click.command(context_settings={"ignore_unknown_options": True})
@@ -129,7 +130,7 @@ def main(
     requirements_windows: str | None,
     extra_args: tuple[str, ...],
 ) -> None:
-    rf = bazel_runfiles.Create()
+    bazel_runfiles = runfiles.Create()
 
     requirements_file = _select_golden_requirements_file(
         requirements_txt=requirements_txt,
@@ -138,8 +139,8 @@ def main(
         requirements_windows=requirements_windows,
     )
 
-    resolved_srcs = [_locate(rf, src) for src in srcs]
-    resolved_requirements_file = _locate(rf, requirements_file)
+    resolved_srcs = [_locate(bazel_runfiles, src) for src in srcs]
+    resolved_requirements_file = _locate(bazel_runfiles, requirements_file)
 
     repository_prefix = requirements_file[: requirements_file.index("/") + 1]
     absolute_path_prefix = _absolute_path_prefix(
@@ -239,7 +240,7 @@ def main(
         print("Checking " + requirements_file)
         sys.stdout.flush()
         _run_pip_compile(verbose_command=f"{test_command} --test_arg=--verbose")
-        golden = open(_locate(rf, requirements_file)).readlines()
+        golden = open(_locate(bazel_runfiles, requirements_file)).readlines()
         out = open(requirements_out).readlines()
         out = [line.replace(absolute_path_prefix, "") for line in out]
         if golden != out:
